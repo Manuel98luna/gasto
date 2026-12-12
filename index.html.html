@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FinanzasPro">
+    <title>FinanzasPro | Control de Ingresos y Gastos</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-300 min-h-screen flex flex-col">
+
+    <!-- Notificación Toast Flotante -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal de Confirmación Personalizado (Sin alert/confirm nativo) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl transform transition-all">
+            <div class="flex items-center gap-3 text-rose-500 mb-3">
+                <div class="p-2.5 bg-rose-500/10 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white" id="confirm-title">Confirmar acción</h3>
+            </div>
+            <p class="text-slate-600 dark:text-slate-400 text-sm mb-6" id="confirm-message">¿Estás seguro de que deseas eliminar este registro? Esta acción no se puede deshacer.</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition">
+                    Cancelar
+                </button>
+                <button id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-600/20 transition">
+                    Sí, eliminar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE CARGA INICIAL -->
+    <div id="loading-screen" class="fixed inset-0 z-40 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950">
+        <div class="w-12 h-12 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p class="text-slate-500 dark:text-slate-400 text-sm font-medium animate-pulse">Conectando con tu bóveda financiera...</p>
+    </div>
+
+    <!-- VISTA DE AUTENTICACIÓN (LOGIN / REGISTRO) -->
+    <section id="auth-view" class="hidden flex-1 flex items-center justify-center p-4 sm:p-6">
+        <div class="w-full max-w-md">
+            <!-- Header Marca -->
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-brand-600 to-emerald-500 text-white shadow-xl shadow-brand-500/20 mb-4">
+                    <i data-lucide="wallet" class="w-7 h-7"></i>
+                </div>
+                <h1 class="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">Finanzas<span class="text-brand-500">Pro</span></h1>
+                <p class="text-slate-500 dark:text-slate-400 text-sm mt-1">Tu control inteligente de ingresos y gastos en la nube</p>
+            </div>
+
+            <!-- Tarjeta Formulario Auth -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl">
+                <!-- Tabs Login / Registro -->
+                <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mb-6">
+                    <button type="button" id="tab-login" class="py-2.5 text-sm font-semibold rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition">
+                        Iniciar Sesión
+                    </button>
+                    <button type="button" id="tab-register" class="py-2.5 text-sm font-semibold rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                        Crear Cuenta
+                    </button>
+                </div>
+
+                <!-- Mensaje de Error Auth -->
+                <div id="auth-error" class="hidden mb-4 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-medium flex items-start gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                    <span id="auth-error-text">Error de autenticación</span>
+                </div>
+
+                <form id="auth-form" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Correo Electrónico o Usuario</label>
+                        <div class="relative">
+                            <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="auth-email" required placeholder="tu@correo.com o usuario"
+                                class="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition">
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1">Si ingresas solo un nombre de usuario, crearemos tu acceso automáticamente.</p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Contraseña</label>
+                        <div class="relative">
+                            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input type="password" id="auth-password" required minlength="6" placeholder="Mínimo 6 caracteres"
+                                class="w-full pl-10 pr-10 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition">
+                            <button type="button" id="toggle-password" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="auth-submit-btn" class="w-full py-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-lg shadow-brand-600/25 transition flex items-center justify-center gap-2">
+                        <span id="auth-submit-text">Entrar a mi cuenta</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </form>
+
+                <div class="relative my-6">
+                    <div class="absolute inset-0 flex items-center">
+                        <div class="w-full border-t border-slate-200 dark:border-slate-800"></div>
+                    </div>
+                    <div class="relative flex justify-center text-xs">
+                        <span class="px-3 bg-white dark:bg-slate-900 text-slate-400">O prueba sin registrarte</span>
+                    </div>
+                </div>
+
+                <!-- Botón Acceso Rápido / Invitado -->
+                <button type="button" id="guest-login-btn" class="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-sm transition flex items-center justify-center gap-2">
+                    <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
+                    <span>Acceso Rápido (Cuenta Invitado)</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- APLICACIÓN PRINCIPAL (DASHBOARD) -->
+    <div id="app-view" class="hidden flex-1 flex flex-col">
+        <!-- Navbar Superior -->
+        <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+                <!-- Logo -->
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-600 to-emerald-500 text-white flex items-center justify-center shadow-md">
+                        <i data-lucide="wallet" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-lg tracking-tight text-slate-900 dark:text-white">Finanzas<span class="text-brand-500">Pro</span></span>
+                    </div>
+                </div>
+
+                <!-- Info Usuario y Acciones -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <!-- Badge Usuario -->
+                    <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span id="user-display-name" class="text-xs font-medium text-slate-700 dark:text-slate-300 truncate max-w-[160px]">usuario@correo.com</span>
+                    </div>
+
+                    <!-- Botón Modo Oscuro/Claro -->
+                    <button id="theme-toggle-btn" title="Cambiar tema" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+                        <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+                        <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+                    </button>
+
+                    <!-- Botón Exportar CSV -->
+                    <button id="export-csv-btn" title="Exportar historial a Excel/CSV" class="p-2.5 sm:px-3.5 sm:py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-medium text-xs flex items-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span class="hidden md:inline">Exportar CSV</span>
+                    </button>
+
+                    <!-- Botón Cerrar Sesión -->
+                    <button id="logout-btn" title="Cerrar sesión" class="p-2.5 sm:px-3.5 sm:py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-medium text-xs flex items-center gap-1.5 transition">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Salir</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Contenido Principal -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+            
+            <!-- TARJETAS DE RESUMEN FINANCIERO (KPIs) -->
+            <section class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+                <!-- Balance Total -->
+                <div class="relative overflow-hidden bg-gradient-to-br from-slate-900 to-slate-800 dark:from-brand-950 dark:to-slate-900 border border-slate-800 dark:border-brand-500/20 rounded-3xl p-6 text-white shadow-xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Balance Total Disponible</span>
+                        <div class="p-2.5 rounded-xl bg-white/10 text-brand-400">
+                            <i data-lucide="landmark" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <div class="text-3xl sm:text-4xl font-extrabold tracking-tight mb-1" id="kpi-balance">$0.00</div>
+                    <p class="text-xs text-slate-400 flex items-center gap-1.5 mt-2">
+                        <span id="kpi-count" class="font-semibold text-white">0</span> movimientos registrados
+                    </p>
+                </div>
+
+                <!-- Total Ingresos -->
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Ingresos</span>
+                        <div class="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-500">
+                            <i data-lucide="trending-up" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <div class="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight" id="kpi-income">$0.00</div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">Entradas de dinero acumuladas</p>
+                </div>
+
+                <!-- Total Gastos -->
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Gastos</span>
+                        <div class="p-2.5 rounded-xl bg-rose-500/10 text-rose-500">
+                            <i data-lucide="trending-down" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <div class="text-2xl sm:text-3xl font-extrabold text-rose-600 dark:text-rose-400 tracking-tight" id="kpi-expense">$0.00</div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">Salidas y consumos acumulados</p>
+                </div>
+            </section>
+
+            <!-- SECCIÓN DESTACADA: GRÁFICA COMPARATIVA DE GASTOS CONTRA INGRESOS -->
+            <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-6">
+                <!-- Encabezado y Controles de Vista Temporal -->
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
+                    <div>
+                        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-400 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+                            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
+                            <span>Analítica Comparativa en Tiempo Real</span>
+                        </div>
+                        <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Comparativa de Gastos contra Ingresos</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Se recalcula dinámicamente con tus movimientos y filtros activos</p>
+                    </div>
+
+                    <!-- Selector de Agrupación Temporal + Sincronización con Filtros -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                            <input type="checkbox" id="chart-sync-filters" checked class="rounded text-brand-600 focus:ring-brand-500">
+                            <span>Usar filtros activos</span>
+                        </label>
+                        <div class="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+                            <button type="button" data-chart-group="month" class="chart-group-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition">
+                                Por Mes
+                            </button>
+                            <button type="button" data-chart-group="week" class="chart-group-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                                Por Semana
+                            </button>
+                            <button type="button" data-chart-group="day" class="chart-group-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                                Por Día
+                            </button>
+                            <button type="button" data-chart-group="total" class="chart-group-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                                Acumulado
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Indicadores Porcentuales Clave -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <!-- Tasa de Ahorro -->
+                    <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Tasa de Ahorro</span>
+                            <span id="stat-savings-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Saludable</span>
+                        </div>
+                        <div class="text-2xl font-extrabold text-slate-900 dark:text-white" id="stat-savings-rate">0.0%</div>
+                        <div class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden mt-2.5">
+                            <div id="stat-savings-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Porcentaje Gastado vs Ingresos -->
+                    <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Gastos vs. Ingresos</span>
+                            <span id="stat-expense-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400">0% usado</span>
+                        </div>
+                        <div class="text-2xl font-extrabold text-rose-600 dark:text-rose-400" id="stat-expense-ratio">0.0%</div>
+                        <div class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden mt-2.5">
+                            <div id="stat-expense-bar" class="h-full bg-rose-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Diferencia Neta ($ USD) -->
+                    <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Diferencia Neta (Período)</span>
+                            <i data-lucide="scale" class="w-4 h-4 text-brand-500"></i>
+                        </div>
+                        <div class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400" id="stat-net-diff">$0.00</div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2" id="stat-net-caption">Ingresos menos gastos del período</p>
+                    </div>
+                </div>
+
+                <!-- Grid de Gráficas Comparativas -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- 1. Gráfico de Barras Agrupadas: Ingresos vs Gastos -->
+                    <div class="lg:col-span-7 p-5 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 flex flex-col">
+                        <div class="flex items-center justify-between mb-3">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-white" id="bar-chart-title">Ingresos vs. Gastos por Mes</h3>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Comparación directa en USD ($)</p>
+                            </div>
+                        </div>
+                        <div class="relative flex-1 min-h-[260px]">
+                            <canvas id="barChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- 2. Gráfico de Líneas: Tendencia de Flujo Neto e Ingresos vs Gastos -->
+                    <div class="lg:col-span-5 p-5 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 flex flex-col">
+                        <div class="mb-3">
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Tendencia de Flujo y Balance</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Evolución de ingresos, gastos y saldo neto</p>
+                        </div>
+                        <div class="relative flex-1 min-h-[260px]">
+                            <canvas id="lineChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECCIÓN CENTRAL: FORMULARIO + DISTRIBUCIÓN POR CATEGORÍA -->
+            <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Formulario de Registro / Edición (6 columnas en escritorio) -->
+                <div class="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm h-fit">
+                    <div class="flex items-center justify-between mb-5">
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <i data-lucide="plus-circle" class="w-5 h-5 text-brand-500"></i>
+                            <span id="form-title">Registrar Movimiento</span>
+                        </h3>
+                        <button type="button" id="cancel-edit-btn" class="hidden text-xs font-semibold text-rose-500 hover:underline">
+                            Cancelar edición
+                        </button>
+                    </div>
+
+                    <form id="transaction-form" class="space-y-4">
+                        <input type="hidden" id="edit-id" value="">
+
+                        <!-- Selector Tipo: Ingreso / Gasto -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="tx-type" value="income" class="peer sr-only" checked>
+                                <div class="py-3 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 peer-checked:border-emerald-500 peer-checked:bg-emerald-500/10 text-center transition flex items-center justify-center gap-2 font-semibold text-sm text-slate-600 dark:text-slate-300 peer-checked:text-emerald-600 dark:peer-checked:text-emerald-400">
+                                    <i data-lucide="arrow-down-left" class="w-4 h-4"></i>
+                                    <span>Ingreso</span>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="tx-type" value="expense" class="peer sr-only">
+                                <div class="py-3 px-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 peer-checked:border-rose-500 peer-checked:bg-rose-500/10 text-center transition flex items-center justify-center gap-2 font-semibold text-sm text-slate-600 dark:text-slate-300 peer-checked:text-rose-600 dark:peer-checked:text-rose-400">
+                                    <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                                    <span>Gasto</span>
+                                </div>
+                            </label>
+                        </div>
+
+                        <!-- Monto y Fecha -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Monto ($ USD)</label>
+                                <div class="relative">
+                                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">$</span>
+                                    <input type="number" id="tx-amount" step="0.01" min="0.01" required placeholder="0.00"
+                                        class="w-full pl-8 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Fecha</label>
+                                <input type="date" id="tx-date" required
+                                    class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            </div>
+                        </div>
+
+                        <!-- Categoría -->
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Categoría</label>
+                            <select id="tx-category" required
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                <option value="Salario">💼 Salario / Nómina</option>
+                                <option value="Ventas">🛍️ Ventas / Negocio</option>
+                                <option value="Trading">📈 Inversiones / Trading</option>
+                                <option value="Comida">🍔 Alimentación / Restaurante</option>
+                                <option value="Transporte">🚗 Transporte / Combustible</option>
+                                <option value="Servicios">💡 Servicios (Luz, Agua, Internet)</option>
+                                <option value="Hogar">🏠 Hogar / Alquiler</option>
+                                <option value="Ocio">🎮 Ocio / Entretenimiento</option>
+                                <option value="Salud">🏥 Salud / Farmacia</option>
+                                <option value="Otros">📦 Otros</option>
+                            </select>
+                        </div>
+
+                        <!-- Descripción / Concepto -->
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Concepto / Descripción</label>
+                            <input type="text" id="tx-description" required maxlength="80" placeholder="Ej. Pago de quincena, Supermercado, Factura..."
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+
+                        <button type="submit" id="save-tx-btn" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-lg shadow-brand-600/20 transition flex items-center justify-center gap-2">
+                            <i data-lucide="save" class="w-4 h-4"></i>
+                            <span id="save-tx-text">Guardar Movimiento</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- 3. Gráfico de Dona: Distribución de Gastos por Categoría (6 columnas en escritorio) -->
+                <div class="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <i data-lucide="pie-chart" class="w-5 h-5 text-rose-500"></i>
+                            <span>Distribución de Gastos por Categoría</span>
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-4">Desglose porcentual y en dólares de tus egresos</p>
+                    </div>
+                    <div class="relative flex-1 min-h-[280px] flex items-center justify-center">
+                        <canvas id="doughnutChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- HISTORIAL DE MOVIMIENTOS CON FILTROS AVANZADOS -->
+            <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-sm">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <i data-lucide="history" class="w-5 h-5 text-brand-500"></i>
+                            <span>Historial de Movimientos</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Filtra por tipo, concepto o rango de fechas</p>
+                    </div>
+
+                    <!-- Barra de Filtros -->
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <!-- Filtro Tipo -->
+                        <div class="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+                            <button type="button" data-filter-type="all" class="filter-type-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition">
+                                Todos
+                            </button>
+                            <button type="button" data-filter-type="income" class="filter-type-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                                Ingresos
+                            </button>
+                            <button type="button" data-filter-type="expense" class="filter-type-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                                Gastos
+                            </button>
+                        </div>
+
+                        <!-- Búsqueda por texto -->
+                        <div class="relative flex-1 sm:flex-initial min-w-[180px]">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="filter-search" placeholder="Buscar concepto..."
+                                class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+
+                        <!-- Filtro por Mes -->
+                        <input type="month" id="filter-month" title="Filtrar por mes"
+                            class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
+
+                        <!-- Limpiar filtros -->
+                        <button type="button" id="clear-filters-btn" title="Limpiar filtros" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 transition">
+                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Filtro Rango de Fechas Opcional -->
+                <div class="flex flex-wrap items-center gap-3 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800 text-xs">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium">Rango exacto:</span>
+                    <div class="flex items-center gap-2">
+                        <input type="date" id="filter-date-from" class="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        <span class="text-slate-400">hasta</span>
+                        <input type="date" id="filter-date-to" class="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    </div>
+                    <span id="filtered-summary" class="ml-auto font-semibold text-slate-600 dark:text-slate-300"></span>
+                </div>
+
+                <!-- Tabla Responsiva -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                <th class="py-3 px-4">Fecha</th>
+                                <th class="py-3 px-4">Concepto</th>
+                                <th class="py-3 px-4">Categoría</th>
+                                <th class="py-3 px-4 text-right">Monto</th>
+                                <th class="py-3 px-4 text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="transactions-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm">
+                            <!-- Filas dinámicas -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Estado Vacío -->
+                <div id="empty-state" class="hidden py-12 text-center">
+                    <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 mb-3">
+                        <i data-lucide="inbox" class="w-7 h-7"></i>
+                    </div>
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">No hay movimientos para mostrar</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">Registra tu primer ingreso o gasto en el formulario o ajusta los filtros de búsqueda.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- FIREBASE SDK Y LÓGICA DE APLICACIÓN -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            signInWithEmailAndPassword, 
+            createUserWithEmailAndPassword, 
+            signInAnonymously,
+            signInWithCustomToken,
+            onAuthStateChanged, 
+            signOut 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            collection, 
+            doc, 
+            addDoc, 
+            updateDoc, 
+            deleteDoc, 
+            onSnapshot,
+            serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Configuración Firebase proporcionada por el entorno
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'finanzas-pro-app';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+        let app, auth, db;
+        let currentUser = null;
+        let unsubscribeTransactions = null;
+        let allTransactions = [];
+        let authMode = 'login'; // 'login' | 'register'
+        let currentFilterType = 'all';
+        let currentChartGroup = 'month'; // 'month' | 'week' | 'day' | 'total'
+
+        // Instancias de gráficos Chart.js
+        let barChartInstance = null;
+        let lineChartInstance = null;
+        let doughnutChartInstance = null;
+
+        // Iconos por categoría
+        const categoryIcons = {
+            'Salario': '💼',
+            'Ventas': '🛍️',
+            'Trading': '📈',
+            'Comida': '🍔',
+            'Transporte': '🚗',
+            'Servicios': '💡',
+            'Hogar': '🏠',
+            'Ocio': '🎮',
+            'Salud': '🏥',
+            'Otros': '📦'
+        };
+
+        // Inicializar iconos Lucide
+        lucide.createIcons();
+
+        // Establecer fecha de hoy por defecto en el formulario
+        const todayStr = new Date().toISOString().split('T')[0];
+        document.getElementById('tx-date').value = todayStr;
+
+        // Utilidad: Formatear moneda USD
+        function formatCurrency(amount) {
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: 'USD',
+                minimumFractionDigits: 2
+            }).format(amount);
+        }
+
+        // Utilidad: Notificaciones Toast
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = type === 'success' 
+                ? 'bg-emerald-600 text-white' 
+                : type === 'error' 
+                    ? 'bg-rose-600 text-white' 
+                    : 'bg-slate-800 text-white';
+
+            toast.className = `${colors} px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // Utilidad: Modal de Confirmación Personalizado
+        function showConfirmModal(title, message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-title').textContent = title;
+                document.getElementById('confirm-message').textContent = message;
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                const okBtn = document.getElementById('confirm-ok-btn');
+                const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+                const cleanup = (result) => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                    okBtn.removeEventListener('click', onOk);
+                    cancelBtn.removeEventListener('click', onCancel);
+                    resolve(result);
+                };
+
+                const onOk = () => cleanup(true);
+                const onCancel = () => cleanup(false);
+
+                okBtn.addEventListener('click', onOk);
+                cancelBtn.addEventListener('click', onCancel);
+            });
+        }
+
+        // Normalizar entrada de usuario (si escribe solo usuario, añadir dominio interno)
+        function normalizeEmail(input) {
+            const trimmed = input.trim().toLowerCase();
+            if (!trimmed.includes('@')) {
+                return `${trimmed.replace(/[^a-z0-9._-]/g, '')}@finanzaspro.app`;
+            }
+            return trimmed;
+        }
+
+        // Inicialización de Firebase
+        async function initFirebase() {
+            try {
+                if (!firebaseConfig) {
+                    throw new Error("Configuración de Firebase no encontrada.");
+                }
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // Escuchar estado de autenticación
+                onAuthStateChanged(auth, (user) => {
+                    document.getElementById('loading-screen').classList.add('hidden');
+                    if (user) {
+                        currentUser = user;
+                        const displayName = user.isAnonymous 
+                            ? 'Modo Invitado (Demo)' 
+                            : (user.email ? user.email.replace('@finanzaspro.app', '') : 'Usuario');
+                        document.getElementById('user-display-name').textContent = displayName;
+                        
+                        document.getElementById('auth-view').classList.add('hidden');
+                        document.getElementById('app-view').classList.remove('hidden');
+                        
+                        subscribeToTransactions(user.uid);
+                    } else {
+                        currentUser = null;
+                        if (unsubscribeTransactions) {
+                            unsubscribeTransactions();
+                            unsubscribeTransactions = null;
+                        }
+                        allTransactions = [];
+                        document.getElementById('app-view').classList.add('hidden');
+                        document.getElementById('auth-view').classList.remove('hidden');
+                    }
+                });
+
+                // Si existe token inicial del entorno, autenticar automáticamente
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                }
+            } catch (error) {
+                console.error("Error inicializando Firebase:", error);
+                document.getElementById('loading-screen').classList.add('hidden');
+                document.getElementById('auth-view').classList.remove('hidden');
+                showToast("Error de conexión con la nube", "error");
+            }
+        }
+
+        // Suscripción en tiempo real a Firestore (Regla 1: Ruta estricta privada)
+        function subscribeToTransactions(userId) {
+            if (!userId) return;
+            if (unsubscribeTransactions) unsubscribeTransactions();
+
+            const txCollectionRef = collection(db, 'artifacts', appId, 'users', userId, 'transactions');
+
+            // Regla 2: Sin orderBy/where complejos; ordenar en memoria
+            unsubscribeTransactions = onSnapshot(txCollectionRef, (snapshot) => {
+                const items = [];
+                snapshot.forEach((docSnap) => {
+                    items.push({ id: docSnap.id, ...docSnap.data() });
+                });
+
+                // Ordenar por fecha descendente y luego por creación
+                items.sort((a, b) => {
+                    if (b.date !== a.date) return b.date.localeCompare(a.date);
+                    return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+                });
+
+                allTransactions = items;
+                renderDashboard();
+            }, (error) => {
+                console.error("Error leyendo transacciones:", error);
+                showToast("Error al sincronizar datos", "error");
+            });
+        }
+
+        // Renderizar KPIs, Gráficos y Tabla Filtrada
+        function renderDashboard() {
+            // 1. Calcular Totales Globales (Bóveda completa)
+            let totalIncome = 0;
+            let totalExpense = 0;
+
+            allTransactions.forEach(tx => {
+                const amt = Number(tx.amount) || 0;
+                if (tx.type === 'income') {
+                    totalIncome += amt;
+                } else {
+                    totalExpense += amt;
+                }
+            });
+
+            const balance = totalIncome - totalExpense;
+
+            document.getElementById('kpi-balance').textContent = formatCurrency(balance);
+            document.getElementById('kpi-income').textContent = formatCurrency(totalIncome);
+            document.getElementById('kpi-expense').textContent = formatCurrency(totalExpense);
+            document.getElementById('kpi-count').textContent = allTransactions.length;
+
+            // 2. Obtener movimientos para analítica (sincronizados con filtros o globales)
+            const syncFilters = document.getElementById('chart-sync-filters')?.checked ?? true;
+            const analyticsDataset = syncFilters ? getFilteredTransactions() : allTransactions;
+
+            // 3. Actualizar Indicadores Porcentuales y Gráficos
+            updateComparativeAnalytics(analyticsDataset);
+
+            // 4. Filtrar y Renderizar Tabla
+            renderFilteredTable();
+        }
+
+        // Helper para agrupar fechas por Mes, Semana, Día o Total
+        function getPeriodKey(dateStr) {
+            if (currentChartGroup === 'total') return 'Acumulado';
+            if (currentChartGroup === 'day') return dateStr; // YYYY-MM-DD
+            if (currentChartGroup === 'month') return dateStr.slice(0, 7); // YYYY-MM
+
+            // Agrupación por Semana (Lunes de esa semana)
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            const dayOfWeek = dt.getDay();
+            const diffToMonday = dt.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
+            const monday = new Date(dt.setDate(diffToMonday));
+            const wy = monday.getFullYear();
+            const wm = String(monday.getMonth() + 1).padStart(2, '0');
+            const wd = String(monday.getDate()).padStart(2, '0');
+            return `${wy}-${wm}-${wd}`;
+        }
+
+        function formatPeriodLabel(key) {
+            if (key === 'Acumulado') return 'Total Período';
+            const monthsEs = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+            if (currentChartGroup === 'month') {
+                const [y, m] = key.split('-');
+                return `${monthsEs[parseInt(m, 10) - 1]} ${y}`;
+            }
+            if (currentChartGroup === 'week') {
+                const [, m, d] = key.split('-');
+                return `Sem ${d}/${m}`;
+            }
+            const [, m, d] = key.split('-');
+            return `${d}/${m}`;
+        }
+
+        // Actualizar Indicadores Porcentuales y Gráficos Chart.js
+        function updateComparativeAnalytics(dataset) {
+            let periodIncome = 0;
+            let periodExpense = 0;
+            const expenseByCategory = {};
+            const groupedMap = {};
+
+            dataset.forEach(tx => {
+                const amt = Number(tx.amount) || 0;
+                const pKey = getPeriodKey(tx.date);
+                if (!groupedMap[pKey]) {
+                    groupedMap[pKey] = { income: 0, expense: 0 };
+                }
+
+                if (tx.type === 'income') {
+                    periodIncome += amt;
+                    groupedMap[pKey].income += amt;
+                } else {
+                    periodExpense += amt;
+                    groupedMap[pKey].expense += amt;
+                    expenseByCategory[tx.category] = (expenseByCategory[tx.category] || 0) + amt;
+                }
+            });
+
+            // Calcular Indicadores Porcentuales
+            const netDiff = periodIncome - periodExpense;
+            let expenseRatio = 0;
+            let savingsRate = 0;
+
+            if (periodIncome > 0) {
+                expenseRatio = (periodExpense / periodIncome) * 100;
+                savingsRate = Math.max(0, ((periodIncome - periodExpense) / periodIncome) * 100);
+            } else if (periodExpense > 0) {
+                expenseRatio = 100;
+                savingsRate = 0;
+            }
+
+            // Actualizar DOM de Indicadores
+            document.getElementById('stat-savings-rate').textContent = `${savingsRate.toFixed(1)}%`;
+            document.getElementById('stat-savings-bar').style.width = `${Math.min(100, savingsRate)}%`;
+            const savingsBadge = document.getElementById('stat-savings-badge');
+            if (periodIncome === 0 && periodExpense === 0) {
+                savingsBadge.textContent = 'Sin datos';
+                savingsBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
+            } else if (savingsRate >= 20) {
+                savingsBadge.textContent = 'Óptimo';
+                savingsBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400';
+            } else if (savingsRate > 0) {
+                savingsBadge.textContent = 'Moderado';
+                savingsBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400';
+            } else {
+                savingsBadge.textContent = 'Déficit';
+                savingsBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400';
+            }
+
+            document.getElementById('stat-expense-ratio').textContent = `${expenseRatio.toFixed(1)}%`;
+            document.getElementById('stat-expense-bar').style.width = `${Math.min(100, expenseRatio)}%`;
+            document.getElementById('stat-expense-badge').textContent = `${expenseRatio.toFixed(0)}% de ingresos`;
+
+            const netDiffEl = document.getElementById('stat-net-diff');
+            netDiffEl.textContent = `${netDiff >= 0 ? '+' : ''}${formatCurrency(netDiff)}`;
+            netDiffEl.className = `text-2xl font-extrabold ${netDiff >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`;
+            document.getElementById('stat-net-caption').textContent = `${formatCurrency(periodIncome)} ingresos − ${formatCurrency(periodExpense)} gastos`;
+
+            // Ordenar claves cronológicamente
+            const sortedKeys = Object.keys(groupedMap).sort((a, b) => a.localeCompare(b));
+            const labels = sortedKeys.length ? sortedKeys.map(formatPeriodLabel) : ['Sin registros'];
+            const incomeSeries = sortedKeys.length ? sortedKeys.map(k => groupedMap[k].income) : [0];
+            const expenseSeries = sortedKeys.length ? sortedKeys.map(k => groupedMap[k].expense) : [0];
+            const netSeries = sortedKeys.length ? sortedKeys.map(k => groupedMap[k].income - groupedMap[k].expense) : [0];
+
+            // Actualizar título dinámico del gráfico de barras
+            const titlesMap = {
+                month: 'Ingresos vs. Gastos por Mes',
+                week: 'Ingresos vs. Gastos por Semana',
+                day: 'Ingresos vs. Gastos por Día',
+                total: 'Comparativa Total Acumulada (Ingresos vs. Gastos)'
+            };
+            document.getElementById('bar-chart-title').textContent = titlesMap[currentChartGroup];
+
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#94a3b8' : '#475569';
+            const gridColor = isDark ? 'rgba(148, 163, 184, 0.1)' : 'rgba(71, 85, 105, 0.1)';
+
+            // 1. Gráfico de Barras Agrupadas: Ingresos vs Gastos
+            const barCtx = document.getElementById('barChart').getContext('2d');
+            if (barChartInstance) barChartInstance.destroy();
+
+            barChartInstance = new Chart(barCtx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Ingresos',
+                            data: incomeSeries,
+                            backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                            borderColor: '#10b981',
+                            borderWidth: 1.5,
+                            borderRadius: 8,
+                            maxBarThickness: 36
+                        },
+                        {
+                            label: 'Gastos',
+                            data: expenseSeries,
+                            backgroundColor: 'rgba(244, 63, 94, 0.85)',
+                            borderColor: '#f43f5e',
+                            borderWidth: 1.5,
+                            borderRadius: 8,
+                            maxBarThickness: 36
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: textColor, usePointStyle: true, boxWidth: 8, font: { size: 11, weight: '600' } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => ` ${ctx.dataset.label}: ${formatCurrency(ctx.raw)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: gridColor },
+                            ticks: {
+                                color: textColor,
+                                callback: (val) => '$' + val
+                            }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: textColor, font: { size: 11, weight: '600' } }
+                        }
+                    }
+                }
+            });
+
+            // 2. Gráfico de Líneas: Tendencia Ingresos vs Gastos y Flujo Neto
+            const lineCtx = document.getElementById('lineChart').getContext('2d');
+            if (lineChartInstance) lineChartInstance.destroy();
+
+            lineChartInstance = new Chart(lineCtx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Ingresos',
+                            data: incomeSeries,
+                            borderColor: '#10b981',
+                            backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                            borderWidth: 2.5,
+                            tension: 0.35,
+                            fill: true,
+                            pointRadius: 3
+                        },
+                        {
+                            label: 'Gastos',
+                            data: expenseSeries,
+                            borderColor: '#f43f5e',
+                            backgroundColor: 'rgba(244, 63, 94, 0.12)',
+                            borderWidth: 2.5,
+                            tension: 0.35,
+                            fill: true,
+                            pointRadius: 3
+                        },
+                        {
+                            label: 'Flujo Neto',
+                            data: netSeries,
+                            borderColor: '#6366f1',
+                            borderDash: [5, 5],
+                            borderWidth: 2,
+                            tension: 0.35,
+                            fill: false,
+                            pointRadius: 3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: textColor, usePointStyle: true, boxWidth: 8, font: { size: 11, weight: '600' } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => ` ${ctx.dataset.label}: ${formatCurrency(ctx.raw)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            grid: { color: gridColor },
+                            ticks: {
+                                color: textColor,
+                                callback: (val) => '$' + val
+                            }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: textColor, font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+
+            // 3. Gráfico Dona: Distribución de Gastos por Categoría
+            const doughnutCtx = document.getElementById('doughnutChart').getContext('2d');
+            if (doughnutChartInstance) doughnutChartInstance.destroy();
+
+            const categories = Object.keys(expenseByCategory);
+            const values = Object.values(expenseByCategory);
+            const palette = [
+                '#6366f1', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', 
+                '#8b5cf6', '#f43f5e', '#84cc16', '#3b82f6', '#64748b'
+            ];
+
+            doughnutChartInstance = new Chart(doughnutCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: categories.length ? categories : ['Sin gastos'],
+                    datasets: [{
+                        data: values.length ? values : [1],
+                        backgroundColor: categories.length ? palette.slice(0, categories.length) : ['rgba(148,163,184,0.2)'],
+                        borderWidth: 0,
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '65%',
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: {
+                                color: textColor,
+                                boxWidth: 12,
+                                padding: 12,
+                                font: { size: 11 }
+                            }
+                        },
+                        tooltip: {
+                            enabled: categories.length > 0,
+                            callbacks: {
+                                label: (ctx) => {
+                                    const pct = periodExpense > 0 ? ((ctx.raw / periodExpense) * 100).toFixed(1) : 0;
+                                    return ` ${ctx.label}: ${formatCurrency(ctx.raw)} (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Filtrar y Renderizar Tabla
+        function getFilteredTransactions() {
+            const search = document.getElementById('filter-search').value.trim().toLowerCase();
+            const month = document.getElementById('filter-month').value; // YYYY-MM
+            const dateFrom = document.getElementById('filter-date-from').value;
+            const dateTo = document.getElementById('filter-date-to').value;
+
+            return allTransactions.filter(tx => {
+                if (currentFilterType !== 'all' && tx.type !== currentFilterType) return false;
+                if (search && !tx.description.toLowerCase().includes(search) && !tx.category.toLowerCase().includes(search)) return false;
+                if (month && !tx.date.startsWith(month)) return false;
+                if (dateFrom && tx.date < dateFrom) return false;
+                if (dateTo && tx.date > dateTo) return false;
+                return true;
+            });
+        }
+
+        function renderFilteredTable() {
+            const filtered = getFilteredTransactions();
+            const tbody = document.getElementById('transactions-tbody');
+            const emptyState = document.getElementById('empty-state');
+            const summaryEl = document.getElementById('filtered-summary');
+
+            tbody.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                summaryEl.textContent = '0 resultados';
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            let filteredNet = 0;
+
+            filtered.forEach(tx => {
+                const amt = Number(tx.amount) || 0;
+                filteredNet += tx.type === 'income' ? amt : -amt;
+
+                const isIncome = tx.type === 'income';
+                const badgeClass = isIncome 
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' 
+                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400';
+                const sign = isIncome ? '+' : '-';
+                const icon = categoryIcons[tx.category] || '📦';
+
+                // Formatear fecha legible
+                const [y, m, d] = tx.date.split('-');
+                const formattedDate = `${d}/${m}/${y}`;
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition group';
+                tr.innerHTML = `
+                    <td class="py-3.5 px-4 whitespace-nowrap text-xs font-medium text-slate-500 dark:text-slate-400">
+                        ${formattedDate}
+                    </td>
+                    <td class="py-3.5 px-4 font-medium text-slate-900 dark:text-white">
+                        ${escapeHtml(tx.description)}
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            <span>${icon}</span>
+                            <span>${escapeHtml(tx.category)}</span>
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap text-right font-bold ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                        <span class="px-2.5 py-1 rounded-lg ${badgeClass}">
+                            ${sign}${formatCurrency(amt)}
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap text-center">
+                        <div class="inline-flex items-center gap-1">
+                            <button type="button" data-edit-id="${tx.id}" title="Editar" class="p-2 rounded-lg text-slate-400 hover:text-brand-500 hover:bg-brand-500/10 transition">
+                                <i data-lucide="pencil" class="w-4 h-4 pointer-events-none"></i>
+                            </button>
+                            <button type="button" data-delete-id="${tx.id}" title="Eliminar" class="p-2 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition">
+                                <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            summaryEl.textContent = `${filtered.length} movimiento(s) · Neto filtrado: ${formatCurrency(filteredNet)}`;
+            lucide.createIcons();
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // ==========================================
+        // EVENTOS DE AUTENTICACIÓN
+        // ==========================================
+        const tabLogin = document.getElementById('tab-login');
+        const tabRegister = document.getElementById('tab-register');
+        const authSubmitText = document.getElementById('auth-submit-text');
+        const authError = document.getElementById('auth-error');
+        const authErrorText = document.getElementById('auth-error-text');
+
+        tabLogin.addEventListener('click', () => {
+            authMode = 'login';
+            tabLogin.className = 'py-2.5 text-sm font-semibold rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition';
+            tabRegister.className = 'py-2.5 text-sm font-semibold rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+            authSubmitText.textContent = 'Entrar a mi cuenta';
+            authError.classList.add('hidden');
+        });
+
+        tabRegister.addEventListener('click', () => {
+            authMode = 'register';
+            tabRegister.className = 'py-2.5 text-sm font-semibold rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition';
+            tabLogin.className = 'py-2.5 text-sm font-semibold rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+            authSubmitText.textContent = 'Registrarme y entrar';
+            authError.classList.add('hidden');
+        });
+
+        document.getElementById('toggle-password').addEventListener('click', () => {
+            const pwdInput = document.getElementById('auth-password');
+            pwdInput.type = pwdInput.type === 'password' ? 'text' : 'password';
+        });
+
+        document.getElementById('auth-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            authError.classList.add('hidden');
+
+            const rawUser = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            const email = normalizeEmail(rawUser);
+
+            const submitBtn = document.getElementById('auth-submit-btn');
+            submitBtn.disabled = true;
+
+            try {
+                if (authMode === 'login') {
+                    await signInWithEmailAndPassword(auth, email, password);
+                    showToast("¡Bienvenido de nuevo!");
+                } else {
+                    await createUserWithEmailAndPassword(auth, email, password);
+                    showToast("¡Cuenta creada con éxito!");
+                }
+            } catch (err) {
+                console.error(err);
+                let msg = "No se pudo completar la operación. Verifica tus datos.";
+                if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
+                    msg = "Usuario o contraseña incorrectos.";
+                } else if (err.code === 'auth/email-already-in-use') {
+                    msg = "Este usuario o correo ya está registrado. Inicia sesión.";
+                } else if (err.code === 'auth/weak-password') {
+                    msg = "La contraseña debe tener al menos 6 caracteres.";
+                }
+                authErrorText.textContent = msg;
+                authError.classList.remove('hidden');
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+
+        document.getElementById('guest-login-btn').addEventListener('click', async () => {
+            try {
+                await signInAnonymously(auth);
+                showToast("Sesión de invitado iniciada");
+            } catch (err) {
+                console.error(err);
+                showToast("Error al iniciar modo invitado", "error");
+            }
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', async () => {
+            try {
+                await signOut(auth);
+                showToast("Sesión cerrada correctamente");
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
+        // ==========================================
+        // EVENTOS DE FORMULARIO DE MOVIMIENTOS (CRUD)
+        // ==========================================
+        const txForm = document.getElementById('transaction-form');
+        const editIdInput = document.getElementById('edit-id');
+        const cancelEditBtn = document.getElementById('cancel-edit-btn');
+
+        function resetTransactionForm() {
+            txForm.reset();
+            editIdInput.value = '';
+            document.getElementById('tx-date').value = todayStr;
+            document.getElementById('form-title').textContent = 'Registrar Movimiento';
+            document.getElementById('save-tx-text').textContent = 'Guardar Movimiento';
+            cancelEditBtn.classList.add('hidden');
+        }
+
+        cancelEditBtn.addEventListener('click', resetTransactionForm);
+
+        txForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentUser) return;
+
+            const type = document.querySelector('input[name="tx-type"]:checked').value;
+            const amount = parseFloat(document.getElementById('tx-amount').value);
+            const date = document.getElementById('tx-date').value;
+            const category = document.getElementById('tx-category').value;
+            const description = document.getElementById('tx-description').value.trim();
+            const editId = editIdInput.value;
+
+            if (isNaN(amount) || amount <= 0) {
+                showToast("Ingresa un monto válido mayor a 0", "error");
+                return;
+            }
+
+            const saveBtn = document.getElementById('save-tx-btn');
+            saveBtn.disabled = true;
+
+            try {
+                const txCollectionRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'transactions');
+
+                if (editId) {
+                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'transactions', editId);
+                    await updateDoc(docRef, {
+                        type,
+                        amount,
+                        date,
+                        category,
+                        description,
+                        updatedAt: serverTimestamp()
+                    });
+                    showToast("Movimiento actualizado");
+                } else {
+                    await addDoc(txCollectionRef, {
+                        type,
+                        amount,
+                        date,
+                        category,
+                        description,
+                        createdAtMs: Date.now(),
+                        createdAt: serverTimestamp()
+                    });
+                    showToast(type === 'income' ? "Ingreso registrado" : "Gasto registrado");
+                }
+
+                resetTransactionForm();
+            } catch (err) {
+                console.error("Error guardando movimiento:", err);
+                showToast("Error al guardar en la nube", "error");
+            } finally {
+                saveBtn.disabled = false;
+            }
+        });
+
+        // Delegación de eventos en la tabla (Editar / Eliminar)
+        document.getElementById('transactions-tbody').addEventListener('click', async (e) => {
+            const editBtn = e.target.closest('[data-edit-id]');
+            const deleteBtn = e.target.closest('[data-delete-id]');
+
+            if (editBtn) {
+                const id = editBtn.getAttribute('data-edit-id');
+                const tx = allTransactions.find(t => t.id === id);
+                if (!tx) return;
+
+                editIdInput.value = tx.id;
+                document.querySelector(`input[name="tx-type"][value="${tx.type}"]`).checked = true;
+                document.getElementById('tx-amount').value = tx.amount;
+                document.getElementById('tx-date').value = tx.date;
+                document.getElementById('tx-category').value = tx.category;
+                document.getElementById('tx-description').value = tx.description;
+
+                document.getElementById('form-title').textContent = 'Editar Movimiento';
+                document.getElementById('save-tx-text').textContent = 'Actualizar Movimiento';
+                cancelEditBtn.classList.remove('hidden');
+
+                // Desplazar suavemente hacia el formulario en móvil
+                txForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            if (deleteBtn && currentUser) {
+                const id = deleteBtn.getAttribute('data-delete-id');
+                const confirmed = await showConfirmModal(
+                    "Eliminar registro",
+                    "¿Estás seguro de que deseas eliminar este movimiento financiero?"
+                );
+                if (!confirmed) return;
+
+                try {
+                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'transactions', id);
+                    await deleteDoc(docRef);
+                    if (editIdInput.value === id) resetTransactionForm();
+                    showToast("Registro eliminado");
+                } catch (err) {
+                    console.error("Error eliminando:", err);
+                    showToast("No se pudo eliminar el registro", "error");
+                }
+            }
+        });
+
+        // ==========================================
+        // FILTROS, EXPORTACIÓN CSV Y TEMA
+        // ==========================================
+        document.querySelectorAll('.chart-group-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentChartGroup = btn.getAttribute('data-chart-group');
+                document.querySelectorAll('.chart-group-btn').forEach(b => {
+                    b.className = 'chart-group-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+                });
+                btn.className = 'chart-group-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition';
+                renderDashboard();
+            });
+        });
+
+        document.getElementById('chart-sync-filters').addEventListener('change', renderDashboard);
+
+        document.querySelectorAll('.filter-type-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentFilterType = btn.getAttribute('data-filter-type');
+                document.querySelectorAll('.filter-type-btn').forEach(b => {
+                    b.className = 'filter-type-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+                });
+                btn.className = 'filter-type-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition';
+                renderDashboard();
+            });
+        });
+
+        ['filter-search', 'filter-month', 'filter-date-from', 'filter-date-to'].forEach(id => {
+            document.getElementById(id).addEventListener('input', renderDashboard);
+        });
+
+        document.getElementById('clear-filters-btn').addEventListener('click', () => {
+            document.getElementById('filter-search').value = '';
+            document.getElementById('filter-month').value = '';
+            document.getElementById('filter-date-from').value = '';
+            document.getElementById('filter-date-to').value = '';
+            currentFilterType = 'all';
+            document.querySelector('[data-filter-type="all"]').click();
+        });
+
+        // Exportar a CSV
+        document.getElementById('export-csv-btn').addEventListener('click', () => {
+            const data = getFilteredTransactions();
+            if (data.length === 0) {
+                showToast("No hay datos para exportar", "error");
+                return;
+            }
+
+            const headers = ['Fecha', 'Tipo', 'Categoria', 'Concepto', 'Monto (USD)'];
+            const rows = data.map(tx => [
+                tx.date,
+                tx.type === 'income' ? 'Ingreso' : 'Gasto',
+                `"${tx.category.replace(/"/g, '""')}"`,
+                `"${tx.description.replace(/"/g, '""')}"`,
+                (tx.type === 'income' ? tx.amount : -tx.amount).toFixed(2)
+            ]);
+
+            const csvContent = "\uFEFF" + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `FinanzasPro_${todayStr}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast("Archivo CSV descargado");
+        });
+
+        // Alternar Tema Oscuro / Claro
+        document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+            renderDashboard();
+        });
+
+        // Arrancar aplicación
+        window.addEventListener('DOMContentLoaded', initFirebase);
+    </script>
+</body>
+</html>
